@@ -1,0 +1,66 @@
+PS D:\Final\Realtime-Check-Zip> dir lib
+
+
+    Directory: D:\Final\Realtime-Check-Zip\lib
+
+
+Mode                 LastWriteTime         Length Name             
+----                 -------------         ------ ----             
+d-----        20-04-2026     22:41                api-client-react 
+d-----        20-04-2026     22:41                api-spec         
+d-----        20-04-2026     22:41                api-zod          
+d-----        20-04-2026     22:41                db               
+d-----        20-04-2026     22:41                integrations     
+d-----        20-04-2026     22:41                integrations-open
+                                                  ai-ai-react      
+d-----        20-04-2026     22:41                integrations-open
+                                                  ai-ai-server     
+
+
+PS D:\Final\Realtime-Check-Zip> dir lib\integrations
+
+
+    Directory: D:\Final\Realtime-Check-Zip\lib\integrations
+
+
+Mode                 LastWriteTime         Length Name             
+----                 -------------         ------ ----             
+d-----        20-04-2026     22:41                openai_ai_integra
+                                                  tions            
+
+
+PS D:\Final\Realtime-Check-Zip> type artifacts\api-server\package.json
+{
+  "name": "@workspace/api-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "export NODE_ENV=development && npm run build && npm run start",
+    "build": "node ./build.mjs",
+    "start": "node --enable-source-maps ./dist/index.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@workspace/api-zod": "*",
+    "@workspace/db": "*",
+    "@workspace/integrations-openai-ai-server": "*",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2",
+    "drizzle-orm": "^0.45.2",
+    "express": "^5",
+    "pino": "^9",
+    "pino-http": "^10"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "25.3.5",
+    "esbuild": "^0.27.3",
+    "esbuild-plugin-pino": "^2.3.3",
+    "pino-pretty": "^13",
+    "thread-stream": "3.1.0"
+  }
+}
+PS D:\Final\Realtime-Check-Zip> 
