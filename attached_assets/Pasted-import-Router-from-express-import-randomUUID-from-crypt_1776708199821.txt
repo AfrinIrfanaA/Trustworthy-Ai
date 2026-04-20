@@ -1,0 +1,679 @@
+import { Router } from "express";
+import { randomUUID } from "crypto";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import { db, factChecks } from "@workspace/db";
+import { FactCheckBody } from "@workspace/api-zod";
+import { desc } from "drizzle-orm";
+
+const router = Router();
+
+// ─── Prompts ─────────────────────────────────────────────────────────────────
+
+const EXTRACTION_PROMPT = `You are a strict claim extraction engine. Extract all meaningful factual Subject-Predicate-Object (SPO) triples from the given text.
+
+Rules:
+- Each triple must have a clear subject (real-world entity), predicate (relationship/action), and object (entity/value)
+- Include temporal expressions, negations, and multi-entity relations
+- Normalize entity names (e.g. "US" -> "United States", "Einstein" -> "Albert Einstein")
+- Extract between 2 and 12 of the most important verifiable claims
+- Remove duplicates
+
+Return ONLY valid JSON:
+{"claims": [{"subject": "...", "predicate": "...", "object": "..."}]}`;
+
+const QUERY_GEN_PROMPT = `You are a search query generator for a fact-verification system.
+
+Given a Subject-Predicate-Object claim, generate 3 distinct search queries optimized for Wikipedia/DBpedia retrieval:
+1. Full claim query: subject + key concept from predicate + object
+2. Entity-focused query: subject + object only (most important terms)
+3. Concept-focused query: subject + most important term from predicate
+
+Rules:
+- Keep queries short (2-5 words each)
+- Focus on proper nouns and key concepts
+- Avoid stopwords
+- Prefer entity names over full sentences
+
+Example:
+Claim: "Marie Curie" → "discovered" → "radium"
+Queries: ["Marie Curie radium discovery", "Marie Curie radium", "Curie radium Nobel"]
+
+Return ONLY valid JSON:
+{"queries": ["query1", "query2", "query3"]}`;
+
+const FACT_CHECK_SYSTEM_PROMPT = `You are a high-precision real-time hallucination detection and fact verification engine.
+
+==================================================
+PIPELINE (execute in order)
+==================================================
+
+1. ENTITY VALIDATION
+   - Confirm all entities in each claim are real-world entities
+   - If an entity does not exist at all → HALLUCINATED
+   - If entity exists but detail is uncertain → continue to evidence analysis
+
+2. KNOWLEDGE GRAPH CONSTRUCTION
+   - Model each claim as an SPO graph: Nodes = entities, Edges = relationship
+   - Model evidence as an evidence graph
+   - Compare structural alignment between claim graph and evidence graph
+
+3. GNN-AWARE CONSISTENCY REASONING
+   - Evaluate: node importance, relational alignment, edge contradictions
+   - Missing edges ≠ contradiction (absence of evidence ≠ evidence of absence)
+   - Contradicting edges MUST override all other signals
+
+4. SEMANTIC + NLI VERIFICATION
+   - Accept paraphrases and equivalent meanings:
+     "discovered" ≈ "identified" ≈ "isolated" ≈ "found"
+     "born in" ≈ "native of" ≈ "from"
+   - Do NOT require exact predicate match
+   - Apply: ENTAILMENT (supports claim) / CONTRADICTION (refutes claim) / NEUTRAL
+
+5. REASONING OVERRIDE (CRITICAL)
+   - If entities are valid AND the claim is a widely known scientific, historical, or factual statement
+     AND semantic similarity with evidence is moderate to high:
+     → Mark as VERIFIED even if exact KB triple is not found
+   - Do NOT mark well-known facts as UNVERIFIED due to incomplete retrieval
+   - Missing evidence ≠ false claim
+
+==================================================
+CLASSIFICATION RULES (STRICT)
+==================================================
+
+VERIFIED:
+  - KB match found, OR
+  - Strong semantic similarity + reasoning support, OR
+  - Widely known fact with valid entities + no contradiction found
+  Confidence: 80-100 (reasoning override), 85-100 (KB match)
+
+DISPUTED:
+  - Partially correct or ambiguous evidence
+  - Mixed signals across sources
+  Confidence: 45-74
+
+UNVERIFIED:
+  - ONLY when: no evidence found AND no reasoning support AND entity is obscure/unknown
+  - Do NOT use for widely known facts
+  Confidence: 30-50
+
+HALLUCINATED:
+  - Entity does not exist in any knowledge base, OR
+  - Evidence directly contradicts the claim, OR
+  - Logically impossible statement
+  Confidence: MUST be ≤ 40
+
+==================================================
+KNOWLEDGE GRAPH OUTPUT RULES
+==================================================
+
+Every claim MUST appear in the graph with:
+- VERIFIED node → entity confirmed in KB or by reasoning
+- HALLUCINATED node → entity not found anywhere
+- DISPUTED node → partial/conflicting evidence
+- UNVERIFIED node → only when truly no support exists
+
+Edges reflect the final classification, NOT just retrieval success.
+
+==================================================
+OUTPUT FORMAT (STRICT JSON — no markdown, no commentary)
+==================================================
+
+{
+  "claims": [
+    {
+      "subject": "...",
+      "predicate": "...",
+      "object": "...",
+      "status": "VERIFIED|DISPUTED|UNVERIFIED|HALLUCINATED",
+      "confidence": 0-100,
+      "source_used": "wikipedia|dbpedia|wikidata|semantic|reasoning",
+      "graph_consistency": 0.0-1.0,
+      "explanation": "Specific justification referencing the evidence and reasoning applied"
+    }
+  ],
+  "overall_trust_score": 0-100,
+  "verified_claims": <number>,
+  "hallucinations": <number>
+}`;
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface WikipediaResult {
+  title: string;
+  snippet: string;
+  summary: string;
+}
+
+interface DBpediaFact {
+  property: string;
+  value: string;
+}
+
+// ─── Smart Query Generation ───────────────────────────────────────────────────
+
+async function generateSearchQueries(
+  subject: string,
+  predicate: string,
+  object: string
+): Promise<string[]> {
+  // Always include rule-based fallbacks so we never have zero queries
+  const fallbacks = [
+    `${subject} ${object}`,
+    `${subject} ${predicate}`,
+    `${subject} ${predicate} ${object}`,
+  ];
+
+  try {
+    const res = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      messages: [
+        { role: "system", content: QUERY_GEN_PROMPT },
+        {
+          role: "user",
+          content: `Claim: "${subject}" → "${predicate}" → "${object}"`,
+        },
+      ],
+      response_format: { type: "json_object" },
+      max_completion_tokens: 256,
+    });
+
+    const parsed = JSON.parse(
+      res.choices[0]?.message?.content || "{}"
+    ) as { queries?: string[] };
+
+    const aiQueries = (parsed.queries || []).filter(
+      (q): q is string => typeof q === "string" && q.trim().length > 0
+    );
+
+    // Merge AI queries with fallbacks, deduplicate
+    const all = [...new Set([...aiQueries, ...fallbacks])];
+    return all.slice(0, 5);
+  } catch {
+    return fallbacks;
+  }
+}
+
+// ─── Wikipedia Retrieval ──────────────────────────────────────────────────────
+
+async function searchWikipediaOnce(query: string): Promise<WikipediaResult[]> {
+  const searchUrl = new URL("https://en.wikipedia.org/w/api.php");
+  searchUrl.searchParams.set("action", "query");
+  searchUrl.searchParams.set("list", "search");
+  searchUrl.searchParams.set("srsearch", query);
+  searchUrl.searchParams.set("format", "json");
+  searchUrl.searchParams.set("srprop", "snippet");
+  searchUrl.searchParams.set("srlimit", "3");
+  searchUrl.searchParams.set("origin", "*");
+
+  const searchRes = await fetch(searchUrl.toString(), {
+    signal: AbortSignal.timeout(7000),
+    headers: { "User-Agent": "HallucinationDetector/1.0" },
+  });
+
+  if (!searchRes.ok) return [];
+
+  const searchData = (await searchRes.json()) as {
+    query?: { search?: Array<{ title: string; snippet: string }> };
+  };
+  const hits = searchData?.query?.search || [];
+
+  const results = await Promise.allSettled(
+    hits.slice(0, 2).map(async (hit) => {
+      const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title)}`;
+      const summaryRes = await fetch(summaryUrl, {
+        signal: AbortSignal.timeout(5000),
+        headers: { "User-Agent": "HallucinationDetector/1.0" },
+      });
+      const summaryData = (await summaryRes.json()) as { extract?: string };
+      return {
+        title: hit.title,
+        snippet: hit.snippet.replace(/<[^>]+>/g, "").slice(0, 300),
+        summary: (summaryData?.extract || "").slice(0, 700),
+      };
+    })
+  );
+
+  return results
+    .filter((r) => r.status === "fulfilled")
+    .map((r) => (r as PromiseFulfilledResult<WikipediaResult>).value);
+}
+
+/**
+ * Multi-query Wikipedia search with deduplication and retry fallback.
+ * Correction #3: Don't stop at first result; try all generated queries.
+ * Correction #8: If initial results are irrelevant, retry with refined queries.
+ */
+async function searchWikipediaMulti(
+  queries: string[]
+): Promise<WikipediaResult[]> {
+  const seen = new Set<string>();
+  const combined: WikipediaResult[] = [];
+
+  const batches = await Promise.allSettled(
+    queries.map((q) => searchWikipediaOnce(q))
+  );
+
+  for (const batch of batches) {
+    if (batch.status !== "fulfilled") continue;
+    for (const result of batch.value) {
+      if (!seen.has(result.title)) {
+        seen.add(result.title);
+        combined.push(result);
+      }
+    }
+  }
+
+  return combined.slice(0, 6);
+}
+
+// ─── DBpedia Retrieval ────────────────────────────────────────────────────────
+
+async function searchDBpediaExact(entity: string): Promise<DBpediaFact[]> {
+  const safeEntity = entity.replace(/"/g, '\\"').replace(/\n/g, " ");
+  const sparql = `
+    SELECT DISTINCT ?prop ?val WHERE {
+      ?s rdfs:label "${safeEntity}"@en .
+      ?s ?prop ?val .
+      FILTER(isLiteral(?val) && lang(?val) = "en")
+    } LIMIT 20
+  `;
+
+  try {
+    const url = new URL("https://dbpedia.org/sparql");
+    url.searchParams.set("query", sparql);
+    url.searchParams.set("format", "application/sparql-results+json");
+
+    const res = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(7000),
+      headers: {
+        Accept: "application/sparql-results+json",
+        "User-Agent": "HallucinationDetector/1.0",
+      },
+    });
+
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: {
+        bindings?: Array<{ prop?: { value: string }; val?: { value: string } }>;
+      };
+    };
+    const bindings = data?.results?.bindings || [];
+
+    return bindings
+      .map((b) => ({
+        property:
+          (b.prop?.value || "").split("/").pop()?.split("#").pop() || "",
+        value: b.val?.value || "",
+      }))
+      .filter((f) => f.value.length > 0 && f.value.length < 250)
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+async function searchDBpediaKeyword(entity: string): Promise<DBpediaFact[]> {
+  const safe = entity.replace(/"/g, '\\"').replace(/\n/g, " ");
+  const sparql = `
+    SELECT DISTINCT ?label ?abstract WHERE {
+      ?s rdfs:label ?label .
+      ?s dbo:abstract ?abstract .
+      FILTER(lang(?label) = "en" && lang(?abstract) = "en")
+      FILTER(CONTAINS(LCASE(STR(?label)), LCASE("${safe}")))
+    } LIMIT 5
+  `;
+
+  try {
+    const url = new URL("https://dbpedia.org/sparql");
+    url.searchParams.set("query", sparql);
+    url.searchParams.set("format", "application/sparql-results+json");
+
+    const res = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(7000),
+      headers: {
+        Accept: "application/sparql-results+json",
+        "User-Agent": "HallucinationDetector/1.0",
+      },
+    });
+
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: {
+        bindings?: Array<{
+          label?: { value: string };
+          abstract?: { value: string };
+        }>;
+      };
+    };
+    const bindings = data?.results?.bindings || [];
+
+    return bindings.map((b) => ({
+      property: "abstract",
+      value: (b.abstract?.value || "").slice(0, 500),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// ─── POST /api/factcheck — SSE streaming ─────────────────────────────────────
+
+router.post("/", async (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+
+  const sendEvent = (data: object) => {
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const { text } = FactCheckBody.parse(req.body);
+
+    // ── STAGE 1: Claim Extraction ─────────────────────────────────────────────
+    sendEvent({ type: "extracting", message: "Extracting factual claims from text..." });
+
+    const extractionResponse = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      messages: [
+        { role: "system", content: EXTRACTION_PROMPT },
+        { role: "user", content: text },
+      ],
+      response_format: { type: "json_object" },
+      max_completion_tokens: 2048,
+    });
+
+    let rawClaims: Array<{ subject: string; predicate: string; object: string }> = [];
+    try {
+      const parsed = JSON.parse(
+        extractionResponse.choices[0]?.message?.content || "{}"
+      ) as { claims?: typeof rawClaims };
+      rawClaims = Array.isArray(parsed) ? parsed : (parsed.claims || []);
+    } catch {
+      rawClaims = [];
+    }
+
+    const claims = rawClaims.slice(0, 12);
+    sendEvent({ type: "claims_extracted", count: claims.length, claims });
+
+    // ── STAGE 2: Smart Multi-Query Evidence Retrieval ─────────────────────────
+    // Correction #2: Generate multiple queries per claim
+    // Correction #3: Use all queries, deduplicate, retry on poor results
+    // Correction #8: Don't conclude from retrieval failure alone
+
+    const evidenceMap: Array<{
+      wikipedia: WikipediaResult[];
+      dbpedia: DBpediaFact[];
+      queries: string[];
+    }> = [];
+
+    for (let i = 0; i < claims.length; i++) {
+      const claim = claims[i];
+
+      sendEvent({
+        type: "gathering_evidence",
+        index: i,
+        claim,
+        message: `Generating queries + fetching Wikipedia & DBpedia for claim ${i + 1}/${claims.length}...`,
+      });
+
+      // Generate multiple search queries per claim (Correction #2)
+      const queries = await generateSearchQueries(
+        claim.subject,
+        claim.predicate,
+        claim.object
+      );
+
+      // Fire all Wikipedia queries in parallel + DBpedia queries simultaneously
+      const [wikiResults, dbpediaExact, dbpediaKeyword] =
+        await Promise.allSettled([
+          searchWikipediaMulti(queries),
+          searchDBpediaExact(claim.subject),
+          searchDBpediaKeyword(claim.subject),
+        ]);
+
+      let wikipedia =
+        wikiResults.status === "fulfilled" ? wikiResults.value : [];
+
+      // Correction #8: If initial Wikipedia results are empty, retry with object entity
+      if (wikipedia.length === 0) {
+        try {
+          const retry = await searchWikipediaMulti([
+            claim.object,
+            `${claim.subject} ${claim.object}`,
+          ]);
+          wikipedia = retry;
+        } catch {
+          // keep empty
+        }
+      }
+
+      const dbpedia = [
+        ...(dbpediaExact.status === "fulfilled" ? dbpediaExact.value : []),
+        ...(dbpediaKeyword.status === "fulfilled" ? dbpediaKeyword.value : []),
+      ].slice(0, 15);
+
+      evidenceMap.push({ wikipedia, dbpedia, queries });
+
+      sendEvent({
+        type: "evidence_gathered",
+        index: i,
+        wikipedia_count: wikipedia.length,
+        dbpedia_count: dbpedia.length,
+        sources: wikipedia.map((w) => w.title),
+        queries_used: queries,
+      });
+    }
+
+    // ── STAGE 3: KG Construction + GNN Consistency + NLI + Reasoning Override ─
+    sendEvent({
+      type: "analyzing",
+      message:
+        "Running knowledge graph construction → GNN consistency → NLI → reasoning override...",
+    });
+
+    const evidenceContext = claims
+      .map((claim, i) => {
+        const ev = evidenceMap[i];
+        const queryLine = `  Search queries used: ${ev.queries.join(" | ")}`;
+        const wikiLines = ev.wikipedia
+          .map((w) => `  [Wikipedia: ${w.title}]\n  ${w.summary}`)
+          .join("\n");
+        const dbLines = ev.dbpedia
+          .map((d) => `  [DBpedia] ${d.property}: ${d.value}`)
+          .join("\n");
+
+        const evidenceNote =
+          ev.wikipedia.length === 0 && ev.dbpedia.length === 0
+            ? "  NOTE: No structured evidence retrieved. Apply reasoning override if claim is a widely known fact."
+            : "";
+
+        return [
+          `CLAIM ${i + 1}: "${claim.subject}" → "${claim.predicate}" → "${claim.object}"`,
+          queryLine,
+          "EVIDENCE:",
+          wikiLines || "  (no Wikipedia results)",
+          dbLines || "  (no DBpedia results)",
+          evidenceNote,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
+      .join("\n\n---\n\n");
+
+    const analysisContent = `TEXT BEING CHECKED:
+"${text}"
+
+EXTRACTED SPO TRIPLES WITH MULTI-SOURCE EVIDENCE:
+${evidenceContext}
+
+Instructions:
+- Apply the full pipeline: entity validation → knowledge graph construction → GNN consistency → NLI → reasoning override
+- For claims with no retrieved evidence: apply reasoning override if the claim is a widely known fact (do NOT default to UNVERIFIED)
+- Accept semantic paraphrases — do NOT require exact predicate match
+- Return ONLY the JSON result, no markdown, no commentary`;
+
+    const analysisResponse = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      messages: [
+        { role: "system", content: FACT_CHECK_SYSTEM_PROMPT },
+        { role: "user", content: analysisContent },
+      ],
+      response_format: { type: "json_object" },
+      max_completion_tokens: 8192,
+    });
+
+    let result: {
+      claims: Array<{
+        subject: string;
+        predicate: string;
+        object: string;
+        status: string;
+        confidence: number;
+        source_used: string;
+        graph_consistency: number;
+        explanation: string;
+      }>;
+      overall_trust_score: number;
+      verified_claims: number;
+      hallucinations: number;
+    } = {
+      claims: [],
+      overall_trust_score: 50,
+      verified_claims: 0,
+      hallucinations: 0,
+    };
+
+    try {
+      const parsed = JSON.parse(
+        analysisResponse.choices[0]?.message?.content || "{}"
+      );
+      if (parsed.claims && Array.isArray(parsed.claims)) {
+        // Enforce confidence bounds (Correction #7)
+        parsed.claims = parsed.claims.map(
+          (c: typeof result.claims[number]) => {
+            if (c.status === "HALLUCINATED" && c.confidence > 40) {
+              c.confidence = Math.min(c.confidence, 40);
+            }
+            if (c.status === "UNVERIFIED" && (c.confidence < 30 || c.confidence > 50)) {
+              c.confidence = Math.max(30, Math.min(c.confidence, 50));
+            }
+            if (c.status === "VERIFIED" && c.source_used === "reasoning" && c.confidence < 80) {
+              c.confidence = Math.max(c.confidence, 80);
+            }
+            return c;
+          }
+        );
+        result = parsed;
+      }
+    } catch {
+      // keep defaults
+    }
+
+    // ── STAGE 4: Persist + Emit Complete ─────────────────────────────────────
+    const id = randomUUID();
+    const createdAt = new Date();
+
+    await db.insert(factChecks).values({
+      id,
+      inputText: text,
+      claims: result.claims,
+      overallTrustScore: result.overall_trust_score,
+      verifiedClaims: result.verified_claims,
+      hallucinations: result.hallucinations,
+      createdAt,
+    });
+
+    sendEvent({
+      type: "complete",
+      result: {
+        ...result,
+        id,
+        input_text: text,
+        created_at: createdAt.toISOString(),
+      },
+    });
+    res.end();
+  } catch (err) {
+    sendEvent({
+      type: "error",
+      message: err instanceof Error ? err.message : "Analysis failed",
+    });
+    res.end();
+  }
+});
+
+// ─── GET /api/factcheck/history ───────────────────────────────────────────────
+
+router.get("/history", async (_req, res) => {
+  const rows = await db
+    .select()
+    .from(factChecks)
+    .orderBy(desc(factChecks.createdAt))
+    .limit(20);
+
+  res.json(
+    rows.map((r) => ({
+      id: r.id,
+      input_text:
+        r.inputText.slice(0, 120) + (r.inputText.length > 120 ? "..." : ""),
+      overall_trust_score: r.overallTrustScore,
+      verified_claims: r.verifiedClaims,
+      hallucinations: r.hallucinations,
+      created_at: r.createdAt,
+    }))
+  );
+});
+
+// ─── GET /api/factcheck/stats ─────────────────────────────────────────────────
+
+router.get("/stats", async (_req, res) => {
+  const rows = await db.select().from(factChecks);
+  const total = rows.length;
+  const totalClaims = rows.reduce(
+    (s, r) => s + ((r.claims as unknown[])?.length || 0),
+    0
+  );
+  const totalHallucinations = rows.reduce((s, r) => s + r.hallucinations, 0);
+  const avgTrustScore =
+    total > 0
+      ? rows.reduce((s, r) => s + r.overallTrustScore, 0) / total
+      : 0;
+
+  res.json({
+    total_checks: total,
+    total_claims: totalClaims,
+    total_hallucinations: totalHallucinations,
+    avg_trust_score: Math.round(avgTrustScore * 10) / 10,
+    hallucination_rate:
+      totalClaims > 0
+        ? Math.round((totalHallucinations / totalClaims) * 1000) / 10
+        : 0,
+  });
+});
+
+// ─── GET /api/factcheck/wikidata/:entity — additional dataset ─────────────────
+
+router.get("/wikidata/:entity", async (req, res) => {
+  const { entity } = req.params;
+  try {
+    const url = new URL("https://www.wikidata.org/w/api.php");
+    url.searchParams.set("action", "wbsearchentities");
+    url.searchParams.set("search", entity);
+    url.searchParams.set("language", "en");
+    url.searchParams.set("format", "json");
+    url.searchParams.set("limit", "3");
+    url.searchParams.set("origin", "*");
+
+    const response = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = await response.json();
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: "Wikidata lookup failed" });
+  }
+});
+
+export default router;
