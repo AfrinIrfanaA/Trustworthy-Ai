@@ -1,0 +1,48 @@
+PS D:\Final\Realtime-Check-Zip> $env:PORT="5173"; $env:BASE_PATH="/"; pnpm --filter @workspace/hallucination-detector run dev
+
+> @workspace/hallucination-detector@0.0.0 dev D:\Final\Realtime-Check-Zip\artifacts\hallucination-detector
+> vite --config vite.config.ts --host 0.0.0.0
+
+
+  VITE v7.3.2  ready in 418 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://172.29.144.1:5173/
+  ➜  Network: http://192.168.29.92:5173/
+  ➜  press h + enter to show help
+PS D:\Final\Realtime-Check-Zip> $env:NODE_ENV="development"
+PS D:\Final\Realtime-Check-Zip> $env:PORT="8080"
+PS D:\Final\Realtime-Check-Zip> $env:AI_INTEGRATIONS_OPENAI_BASE_URL="https://api.openai.com/v1"
+PS D:\Final\Realtime-Check-Zip> $env:AI_INTEGRATIONS_OPENAI_API_KEY="sk-..."
+PS D:\Final\Realtime-Check-Zip> $env:DATABASE_URL="postgresql://postgres:1975.aaa@localhost:5432/fact"
+
+PS D:\Final\Realtime-Check-Zip> $env:SESSION_SECRET="cf4320d4d94429ceba95ca77d6ed01870a8c4cb0fcf9c418dbe61fc62e8894ed"
+PS D:\Final\Realtime-Check-Zip> pnpm --filter @workspace/api-server run start
+
+> @workspace/api-server@0.0.0 start D:\Final\Realtime-Check-Zip\artifacts\api-server
+> node --enable-source-maps ./dist/index.mjs
+
+[23:24:56.192] ERROR (26636): Error listening on port
+    err: {
+      "type": "Error",
+      "message": "listen EADDRINUSE: address already in use :::8080",
+      "stack":
+          Error: listen EADDRINUSE: address already in use :::8080
+              at Server.setupListenHandle [as _listen2] (node:net:1948:16)
+              at listenInCluster (node:net:2005:12)
+              at Server.listen (node:net:2110:7)
+              at app2.listen (D:\Final\Realtime-Check-Zip\node_modules\.pnpm\express@5.2.1\node_modules\express\lib\application.js:605:24)
+              at <anonymous> (D:\Final\Realtime-Check-Zip\artifacts\api-server\src\index.ts:18:5)
+              at ModuleJob.run (node:internal/modules/esm/module_job:430:25)
+              at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:661:26)
+              at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+      "code": "EADDRINUSE",
+      "errno": -4091,
+      "syscall": "listen",
+      "address": "::",
+      "port": 8080
+    }
+D:\Final\Realtime-Check-Zip\artifacts\api-server:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @workspace/api-server@0.0.0 start: `node --enable-source-maps ./dist/index.mjs`
+Exit status 1
+PS D:\Final\Realtime-Check-Zip> 
