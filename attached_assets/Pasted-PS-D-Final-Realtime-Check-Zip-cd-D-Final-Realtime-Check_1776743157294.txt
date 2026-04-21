@@ -1,0 +1,88 @@
+PS D:\Final\Realtime-Check-Zip> cd D:\Final\Realtime-Check-Zip
+>> $env:NODE_ENV="development"; $env:PORT="8080"; $env:AI_INTEGRATIONS_OPENAI_BASE_URL="https://api.groq.com/openai/v1"; $env:AI_INTEGRATIONS_OPENAI_API_KEY="your-groq-key"; $env:DATABASE_URL="postgresql://postgres:1975.aaa@localhost:5432/fact"; $env:SESSION_SECRET="cf4320d4d94429ceba95ca77d6ed01870a8c4cb0fcf9c418dbe61fc62e8894ed"; pnpm --filter @workspace/api-server run start
+
+> @workspace/api-server@0.0.0 start D:\Final\Realtime-Check-Zip\artifacts\api-server
+> node --enable-source-maps ./dist/index.mjs
+
+[09:12:08.107] INFO (1428): Server listening
+    port: 8080
+[09:13:09.753] INFO (1428): request completed
+    req: {
+      "id": 1,
+      "method": "GET",
+      "url": "/"
+    }
+    res: {
+      "statusCode": 404
+    }
+    responseTime: 9
+[09:13:15.695] INFO (1428): request completed
+    req: {
+      "id": 2,
+      "method": "GET",
+      "url": "/api/factcheck/history"
+    }
+    res: {
+      "statusCode": 200
+    }
+    responseTime: 138
+[09:13:43.558] INFO (1428): request completed
+    req: {
+      "id": 3,
+      "method": "POST",
+      "url": "/api/factcheck"
+    }
+    res: {
+      "statusCode": 200
+    }
+    responseTime: 802
+[09:13:59.073] INFO (1428): request completed
+    req: {
+      "id": 4,
+      "method": "GET",
+      "url": "/api/factcheck/history"
+    }
+    res: {
+      "statusCode": 304
+    }
+    responseTime: 56
+[09:14:47.598] INFO (1428): request completed
+    req: {
+      "id": 5,
+      "method": "GET",
+      "url": "/api/factcheck/history"
+    }
+    res: {
+      "statusCode": 304
+    }
+    responseTime: 154
+[09:14:49.736] INFO (1428): request completed
+    req: {
+      "id": 6,
+      "method": "GET",
+      "url": "/api/factcheck/history"
+    }
+    res: {
+      "statusCode": 304
+    }
+    responseTime: 3
+[09:14:51.522] INFO (1428): request completed
+    req: {
+      "id": 7,
+      "method": "GET",
+      "url": "/api/factcheck/history"
+    }
+    res: {
+      "statusCode": 304
+    }
+    responseTime: 3
+[09:15:37.752] INFO (1428): request completed
+    req: {
+      "id": 8,
+      "method": "POST",
+      "url": "/api/factcheck"
+    }
+    res: {
+      "statusCode": 200
+    }
+    responseTime: 400
