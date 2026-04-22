@@ -30,3 +30,21 @@ id = "n2oBDRmxlE3xVXZsPDKcs"
 uri = "file://sample_papers/05_internet_history.pdf"
 type = "pdf"
 title = "Sample 5 — A Concise History of the Internet"
+
+[[outputs]]
+id = "5BwQQ84Vqhr1xFi2DQG2_"
+uri = "file://sample_papers/06_hallucinated_world_facts.pdf"
+type = "pdf"
+title = "HALLUCINATED — Revised World Facts (all claims false)"
+
+[[outputs]]
+id = "o5zqycN64MpkrMO4s38lc"
+uri = "file://sample_papers/07_disputed_contested_claims.pdf"
+type = "pdf"
+title = "DISPUTED — Contested Statements About Well Known Topics"
+
+[[outputs]]
+id = "qXRKvmJM_9iVK4PZ4wUFm"
+uri = "file://sample_papers/08_unverified_obscure_claims.pdf"
+type = "pdf"
+title = "UNVERIFIED — Obscure Assertions With No Public Evidence"
