@@ -1,0 +1,32 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "TAnbPFxdTklQGtCCPMawY"
+uri = "file://sample_papers/01_machine_learning_history.pdf"
+type = "pdf"
+title = "Sample 1 — A Brief History of Modern Machine Learning"
+
+[[outputs]]
+id = "60YqQlS6IKimUtbapxhb7"
+uri = "file://sample_papers/02_climate_science_overview.pdf"
+type = "pdf"
+title = "Sample 2 — An Overview of Modern Climate Science"
+
+[[outputs]]
+id = "wDi6hzb7tIqyIKSqw5TW1"
+uri = "file://sample_papers/03_quantum_computing_primer.pdf"
+type = "pdf"
+title = "Sample 3 — A Short Primer on Quantum Computing"
+
+[[outputs]]
+id = "mAhD9WoK-U5ociU_m2dEo"
+uri = "file://sample_papers/04_human_genome_project.pdf"
+type = "pdf"
+title = "Sample 4 — The Human Genome Project and Its Aftermath"
+
+[[outputs]]
+id = "n2oBDRmxlE3xVXZsPDKcs"
+uri = "file://sample_papers/05_internet_history.pdf"
+type = "pdf"
+title = "Sample 5 — A Concise History of the Internet"
