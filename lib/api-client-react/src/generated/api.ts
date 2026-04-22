@@ -5,18 +5,28 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  FactCheckRequest,
+  FactCheckResult,
+  FactCheckStats,
+  FactCheckSummary,
+  HealthStatus,
+  PdfFactCheckRequest,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -25,7 +35,6 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const getHealthCheckUrl = () => {
@@ -92,6 +101,415 @@ export function useHealthCheck<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getHealthCheckQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Run fact-check pipeline on text
+ */
+export const getRunFactCheckUrl = () => {
+  return `/api/factcheck`;
+};
+
+export const runFactCheck = async (
+  factCheckRequest: FactCheckRequest,
+  options?: RequestInit,
+): Promise<FactCheckResult> => {
+  return customFetch<FactCheckResult>(getRunFactCheckUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(factCheckRequest),
+  });
+};
+
+export const getRunFactCheckMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runFactCheck>>,
+    TError,
+    { data: BodyType<FactCheckRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof runFactCheck>>,
+  TError,
+  { data: BodyType<FactCheckRequest> },
+  TContext
+> => {
+  const mutationKey = ["runFactCheck"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof runFactCheck>>,
+    { data: BodyType<FactCheckRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return runFactCheck(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RunFactCheckMutationResult = NonNullable<
+  Awaited<ReturnType<typeof runFactCheck>>
+>;
+export type RunFactCheckMutationBody = BodyType<FactCheckRequest>;
+export type RunFactCheckMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Run fact-check pipeline on text
+ */
+export const useRunFactCheck = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runFactCheck>>,
+    TError,
+    { data: BodyType<FactCheckRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof runFactCheck>>,
+  TError,
+  { data: BodyType<FactCheckRequest> },
+  TContext
+> => {
+  return useMutation(getRunFactCheckMutationOptions(options));
+};
+
+/**
+ * @summary Run fact-check pipeline on uploaded PDF (base64-encoded)
+ */
+export const getRunFactCheckPdfUrl = () => {
+  return `/api/factcheck/pdf`;
+};
+
+export const runFactCheckPdf = async (
+  pdfFactCheckRequest: PdfFactCheckRequest,
+  options?: RequestInit,
+): Promise<FactCheckResult> => {
+  return customFetch<FactCheckResult>(getRunFactCheckPdfUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(pdfFactCheckRequest),
+  });
+};
+
+export const getRunFactCheckPdfMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runFactCheckPdf>>,
+    TError,
+    { data: BodyType<PdfFactCheckRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof runFactCheckPdf>>,
+  TError,
+  { data: BodyType<PdfFactCheckRequest> },
+  TContext
+> => {
+  const mutationKey = ["runFactCheckPdf"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof runFactCheckPdf>>,
+    { data: BodyType<PdfFactCheckRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return runFactCheckPdf(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RunFactCheckPdfMutationResult = NonNullable<
+  Awaited<ReturnType<typeof runFactCheckPdf>>
+>;
+export type RunFactCheckPdfMutationBody = BodyType<PdfFactCheckRequest>;
+export type RunFactCheckPdfMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Run fact-check pipeline on uploaded PDF (base64-encoded)
+ */
+export const useRunFactCheckPdf = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runFactCheckPdf>>,
+    TError,
+    { data: BodyType<PdfFactCheckRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof runFactCheckPdf>>,
+  TError,
+  { data: BodyType<PdfFactCheckRequest> },
+  TContext
+> => {
+  return useMutation(getRunFactCheckPdfMutationOptions(options));
+};
+
+/**
+ * @summary List previous fact-check runs
+ */
+export const getListFactCheckHistoryUrl = () => {
+  return `/api/factcheck/history`;
+};
+
+export const listFactCheckHistory = async (
+  options?: RequestInit,
+): Promise<FactCheckSummary[]> => {
+  return customFetch<FactCheckSummary[]>(getListFactCheckHistoryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListFactCheckHistoryQueryKey = () => {
+  return [`/api/factcheck/history`] as const;
+};
+
+export const getListFactCheckHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFactCheckHistory>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFactCheckHistory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFactCheckHistoryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listFactCheckHistory>>
+  > = ({ signal }) => listFactCheckHistory({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listFactCheckHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListFactCheckHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listFactCheckHistory>>
+>;
+export type ListFactCheckHistoryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List previous fact-check runs
+ */
+
+export function useListFactCheckHistory<
+  TData = Awaited<ReturnType<typeof listFactCheckHistory>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFactCheckHistory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListFactCheckHistoryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a single fact-check run by id (with full claims and graph)
+ */
+export const getGetFactCheckByIdUrl = (id: string) => {
+  return `/api/factcheck/history/${id}`;
+};
+
+export const getFactCheckById = async (
+  id: string,
+  options?: RequestInit,
+): Promise<FactCheckResult> => {
+  return customFetch<FactCheckResult>(getGetFactCheckByIdUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetFactCheckByIdQueryKey = (id: string) => {
+  return [`/api/factcheck/history/${id}`] as const;
+};
+
+export const getGetFactCheckByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFactCheckById>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFactCheckById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetFactCheckByIdQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getFactCheckById>>
+  > = ({ signal }) => getFactCheckById(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFactCheckById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFactCheckByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFactCheckById>>
+>;
+export type GetFactCheckByIdQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get a single fact-check run by id (with full claims and graph)
+ */
+
+export function useGetFactCheckById<
+  TData = Awaited<ReturnType<typeof getFactCheckById>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFactCheckById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFactCheckByIdQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Aggregate stats across all fact-check runs
+ */
+export const getGetFactCheckStatsUrl = () => {
+  return `/api/factcheck/stats`;
+};
+
+export const getFactCheckStats = async (
+  options?: RequestInit,
+): Promise<FactCheckStats> => {
+  return customFetch<FactCheckStats>(getGetFactCheckStatsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetFactCheckStatsQueryKey = () => {
+  return [`/api/factcheck/stats`] as const;
+};
+
+export const getGetFactCheckStatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFactCheckStats>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFactCheckStats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetFactCheckStatsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getFactCheckStats>>
+  > = ({ signal }) => getFactCheckStats({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFactCheckStats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFactCheckStatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFactCheckStats>>
+>;
+export type GetFactCheckStatsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Aggregate stats across all fact-check runs
+ */
+
+export function useGetFactCheckStats<
+  TData = Awaited<ReturnType<typeof getFactCheckStats>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFactCheckStats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFactCheckStatsQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

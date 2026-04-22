@@ -1,6 +1,5 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
   description: API specification
@@ -10,13 +9,14 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: factcheck
+    description: Fact checking operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +24,86 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /factcheck:
+    post:
+      operationId: runFactCheck
+      tags: [factcheck]
+      summary: Run fact-check pipeline on text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FactCheckRequest"
+      responses:
+        "200":
+          description: Fact check result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FactCheckResult"
+  /factcheck/pdf:
+    post:
+      operationId: runFactCheckPdf
+      tags: [factcheck]
+      summary: Run fact-check pipeline on uploaded PDF (base64-encoded)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PdfFactCheckRequest"
+      responses:
+        "200":
+          description: Fact check result for PDF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FactCheckResult"
+  /factcheck/history:
+    get:
+      operationId: listFactCheckHistory
+      tags: [factcheck]
+      summary: List previous fact-check runs
+      responses:
+        "200":
+          description: List of runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FactCheckSummary"
+  /factcheck/history/{id}:
+    get:
+      operationId: getFactCheckById
+      tags: [factcheck]
+      summary: Get a single fact-check run by id (with full claims and graph)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Run detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FactCheckResult"
+  /factcheck/stats:
+    get:
+      operationId: getFactCheckStats
+      tags: [factcheck]
+      summary: Aggregate stats across all fact-check runs
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FactCheckStats"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +113,195 @@ components:
           type: string
       required:
         - status
-
+    FactCheckRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+      required: [text]
+    PdfFactCheckRequest:
+      type: object
+      properties:
+        filename:
+          type: string
+        pdfBase64:
+          type: string
+          description: Base64-encoded PDF file content
+      required: [filename, pdfBase64]
+    Claim:
+      type: object
+      properties:
+        id:
+          type: string
+        subject:
+          type: string
+        predicate:
+          type: string
+        object:
+          type: string
+        sentence:
+          type: string
+        verdict:
+          type: string
+          enum: [VERIFIED, DISPUTED, UNVERIFIED, HALLUCINATED]
+        confidence:
+          type: number
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/Evidence"
+        explanation:
+          type: string
+      required: [id, subject, predicate, object, sentence, verdict, confidence, evidence, explanation]
+    Evidence:
+      type: object
+      properties:
+        source:
+          type: string
+        title:
+          type: string
+        snippet:
+          type: string
+        url:
+          type: string
+      required: [source, title, snippet, url]
+    GraphNode:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum: [subject, object, claim]
+        verdict:
+          type: string
+          enum: [VERIFIED, DISPUTED, UNVERIFIED, HALLUCINATED]
+      required: [id, label, type]
+    GraphEdge:
+      type: object
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        label:
+          type: string
+        verdict:
+          type: string
+          enum: [VERIFIED, DISPUTED, UNVERIFIED, HALLUCINATED]
+      required: [id, source, target, label]
+    KnowledgeGraph:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphEdge"
+      required: [nodes, edges]
+    PipelineLog:
+      type: object
+      properties:
+        timestamp:
+          type: string
+        stage:
+          type: string
+        message:
+          type: string
+      required: [timestamp, stage, message]
+    FactCheckResult:
+      type: object
+      properties:
+        id:
+          type: string
+        sourceType:
+          type: string
+          enum: [text, pdf]
+        sourceLabel:
+          type: string
+        inputText:
+          type: string
+        overallVerdict:
+          type: string
+          enum: [VERIFIED, DISPUTED, UNVERIFIED, HALLUCINATED]
+        hallucinationScore:
+          type: number
+        claims:
+          type: array
+          items:
+            $ref: "#/components/schemas/Claim"
+        graph:
+          $ref: "#/components/schemas/KnowledgeGraph"
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PipelineLog"
+        createdAt:
+          type: string
+      required:
+        - id
+        - sourceType
+        - sourceLabel
+        - inputText
+        - overallVerdict
+        - hallucinationScore
+        - claims
+        - graph
+        - logs
+        - createdAt
+    FactCheckSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        sourceType:
+          type: string
+          enum: [text, pdf]
+        sourceLabel:
+          type: string
+        snippet:
+          type: string
+        overallVerdict:
+          type: string
+          enum: [VERIFIED, DISPUTED, UNVERIFIED, HALLUCINATED]
+        hallucinationScore:
+          type: number
+        claimCount:
+          type: integer
+        createdAt:
+          type: string
+      required: [id, sourceType, sourceLabel, snippet, overallVerdict, hallucinationScore, claimCount, createdAt]
+    VerdictCount:
+      type: object
+      properties:
+        verdict:
+          type: string
+        count:
+          type: integer
+      required: [verdict, count]
+    FactCheckStats:
+      type: object
+      properties:
+        totalRuns:
+          type: integer
+        totalClaims:
+          type: integer
+        averageHallucinationScore:
+          type: number
+        verdictBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/VerdictCount"
+        recent:
+          type: array
+          items:
+            $ref: "#/components/schemas/FactCheckSummary"
+      required: [totalRuns, totalClaims, averageHallucinationScore, verdictBreakdown, recent]

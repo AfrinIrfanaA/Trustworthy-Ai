@@ -8,9 +8,280 @@
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
+});
+
+/**
+ * @summary Run fact-check pipeline on text
+ */
+
+export const RunFactCheckBody = zod.object({
+  text: zod.string().min(1),
+});
+
+export const RunFactCheckResponse = zod.object({
+  id: zod.string(),
+  sourceType: zod.enum(["text", "pdf"]),
+  sourceLabel: zod.string(),
+  inputText: zod.string(),
+  overallVerdict: zod.enum([
+    "VERIFIED",
+    "DISPUTED",
+    "UNVERIFIED",
+    "HALLUCINATED",
+  ]),
+  hallucinationScore: zod.number(),
+  claims: zod.array(
+    zod.object({
+      id: zod.string(),
+      subject: zod.string(),
+      predicate: zod.string(),
+      object: zod.string(),
+      sentence: zod.string(),
+      verdict: zod.enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"]),
+      confidence: zod.number(),
+      evidence: zod.array(
+        zod.object({
+          source: zod.string(),
+          title: zod.string(),
+          snippet: zod.string(),
+          url: zod.string(),
+        }),
+      ),
+      explanation: zod.string(),
+    }),
+  ),
+  graph: zod.object({
+    nodes: zod.array(
+      zod.object({
+        id: zod.string(),
+        label: zod.string(),
+        type: zod.enum(["subject", "object", "claim"]),
+        verdict: zod
+          .enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"])
+          .optional(),
+      }),
+    ),
+    edges: zod.array(
+      zod.object({
+        id: zod.string(),
+        source: zod.string(),
+        target: zod.string(),
+        label: zod.string(),
+        verdict: zod
+          .enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"])
+          .optional(),
+      }),
+    ),
+  }),
+  logs: zod.array(
+    zod.object({
+      timestamp: zod.string(),
+      stage: zod.string(),
+      message: zod.string(),
+    }),
+  ),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Run fact-check pipeline on uploaded PDF (base64-encoded)
+ */
+export const RunFactCheckPdfBody = zod.object({
+  filename: zod.string(),
+  pdfBase64: zod.string().describe("Base64-encoded PDF file content"),
+});
+
+export const RunFactCheckPdfResponse = zod.object({
+  id: zod.string(),
+  sourceType: zod.enum(["text", "pdf"]),
+  sourceLabel: zod.string(),
+  inputText: zod.string(),
+  overallVerdict: zod.enum([
+    "VERIFIED",
+    "DISPUTED",
+    "UNVERIFIED",
+    "HALLUCINATED",
+  ]),
+  hallucinationScore: zod.number(),
+  claims: zod.array(
+    zod.object({
+      id: zod.string(),
+      subject: zod.string(),
+      predicate: zod.string(),
+      object: zod.string(),
+      sentence: zod.string(),
+      verdict: zod.enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"]),
+      confidence: zod.number(),
+      evidence: zod.array(
+        zod.object({
+          source: zod.string(),
+          title: zod.string(),
+          snippet: zod.string(),
+          url: zod.string(),
+        }),
+      ),
+      explanation: zod.string(),
+    }),
+  ),
+  graph: zod.object({
+    nodes: zod.array(
+      zod.object({
+        id: zod.string(),
+        label: zod.string(),
+        type: zod.enum(["subject", "object", "claim"]),
+        verdict: zod
+          .enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"])
+          .optional(),
+      }),
+    ),
+    edges: zod.array(
+      zod.object({
+        id: zod.string(),
+        source: zod.string(),
+        target: zod.string(),
+        label: zod.string(),
+        verdict: zod
+          .enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"])
+          .optional(),
+      }),
+    ),
+  }),
+  logs: zod.array(
+    zod.object({
+      timestamp: zod.string(),
+      stage: zod.string(),
+      message: zod.string(),
+    }),
+  ),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary List previous fact-check runs
+ */
+export const ListFactCheckHistoryResponseItem = zod.object({
+  id: zod.string(),
+  sourceType: zod.enum(["text", "pdf"]),
+  sourceLabel: zod.string(),
+  snippet: zod.string(),
+  overallVerdict: zod.enum([
+    "VERIFIED",
+    "DISPUTED",
+    "UNVERIFIED",
+    "HALLUCINATED",
+  ]),
+  hallucinationScore: zod.number(),
+  claimCount: zod.number(),
+  createdAt: zod.string(),
+});
+export const ListFactCheckHistoryResponse = zod.array(
+  ListFactCheckHistoryResponseItem,
+);
+
+/**
+ * @summary Get a single fact-check run by id (with full claims and graph)
+ */
+export const GetFactCheckByIdParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetFactCheckByIdResponse = zod.object({
+  id: zod.string(),
+  sourceType: zod.enum(["text", "pdf"]),
+  sourceLabel: zod.string(),
+  inputText: zod.string(),
+  overallVerdict: zod.enum([
+    "VERIFIED",
+    "DISPUTED",
+    "UNVERIFIED",
+    "HALLUCINATED",
+  ]),
+  hallucinationScore: zod.number(),
+  claims: zod.array(
+    zod.object({
+      id: zod.string(),
+      subject: zod.string(),
+      predicate: zod.string(),
+      object: zod.string(),
+      sentence: zod.string(),
+      verdict: zod.enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"]),
+      confidence: zod.number(),
+      evidence: zod.array(
+        zod.object({
+          source: zod.string(),
+          title: zod.string(),
+          snippet: zod.string(),
+          url: zod.string(),
+        }),
+      ),
+      explanation: zod.string(),
+    }),
+  ),
+  graph: zod.object({
+    nodes: zod.array(
+      zod.object({
+        id: zod.string(),
+        label: zod.string(),
+        type: zod.enum(["subject", "object", "claim"]),
+        verdict: zod
+          .enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"])
+          .optional(),
+      }),
+    ),
+    edges: zod.array(
+      zod.object({
+        id: zod.string(),
+        source: zod.string(),
+        target: zod.string(),
+        label: zod.string(),
+        verdict: zod
+          .enum(["VERIFIED", "DISPUTED", "UNVERIFIED", "HALLUCINATED"])
+          .optional(),
+      }),
+    ),
+  }),
+  logs: zod.array(
+    zod.object({
+      timestamp: zod.string(),
+      stage: zod.string(),
+      message: zod.string(),
+    }),
+  ),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Aggregate stats across all fact-check runs
+ */
+export const GetFactCheckStatsResponse = zod.object({
+  totalRuns: zod.number(),
+  totalClaims: zod.number(),
+  averageHallucinationScore: zod.number(),
+  verdictBreakdown: zod.array(
+    zod.object({
+      verdict: zod.string(),
+      count: zod.number(),
+    }),
+  ),
+  recent: zod.array(
+    zod.object({
+      id: zod.string(),
+      sourceType: zod.enum(["text", "pdf"]),
+      sourceLabel: zod.string(),
+      snippet: zod.string(),
+      overallVerdict: zod.enum([
+        "VERIFIED",
+        "DISPUTED",
+        "UNVERIFIED",
+        "HALLUCINATED",
+      ]),
+      hallucinationScore: zod.number(),
+      claimCount: zod.number(),
+      createdAt: zod.string(),
+    }),
+  ),
 });

@@ -6,4 +6,24 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./claim";
+export * from "./claimVerdict";
+export * from "./evidence";
+export * from "./factCheckRequest";
+export * from "./factCheckResult";
+export * from "./factCheckResultOverallVerdict";
+export * from "./factCheckResultSourceType";
+export * from "./factCheckStats";
+export * from "./factCheckSummary";
+export * from "./factCheckSummaryOverallVerdict";
+export * from "./factCheckSummarySourceType";
+export * from "./graphEdge";
+export * from "./graphEdgeVerdict";
+export * from "./graphNode";
+export * from "./graphNodeType";
+export * from "./graphNodeVerdict";
 export * from "./healthStatus";
+export * from "./knowledgeGraph";
+export * from "./pdfFactCheckRequest";
+export * from "./pipelineLog";
+export * from "./verdictCount";

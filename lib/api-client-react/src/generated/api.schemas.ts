@@ -8,3 +8,169 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface FactCheckRequest {
+  /** @minLength 1 */
+  text: string;
+}
+
+export interface PdfFactCheckRequest {
+  filename: string;
+  /** Base64-encoded PDF file content */
+  pdfBase64: string;
+}
+
+export type ClaimVerdict = (typeof ClaimVerdict)[keyof typeof ClaimVerdict];
+
+export const ClaimVerdict = {
+  VERIFIED: "VERIFIED",
+  DISPUTED: "DISPUTED",
+  UNVERIFIED: "UNVERIFIED",
+  HALLUCINATED: "HALLUCINATED",
+} as const;
+
+export interface Evidence {
+  source: string;
+  title: string;
+  snippet: string;
+  url: string;
+}
+
+export interface Claim {
+  id: string;
+  subject: string;
+  predicate: string;
+  object: string;
+  sentence: string;
+  verdict: ClaimVerdict;
+  confidence: number;
+  evidence: Evidence[];
+  explanation: string;
+}
+
+export type GraphNodeType = (typeof GraphNodeType)[keyof typeof GraphNodeType];
+
+export const GraphNodeType = {
+  subject: "subject",
+  object: "object",
+  claim: "claim",
+} as const;
+
+export type GraphNodeVerdict =
+  (typeof GraphNodeVerdict)[keyof typeof GraphNodeVerdict];
+
+export const GraphNodeVerdict = {
+  VERIFIED: "VERIFIED",
+  DISPUTED: "DISPUTED",
+  UNVERIFIED: "UNVERIFIED",
+  HALLUCINATED: "HALLUCINATED",
+} as const;
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  type: GraphNodeType;
+  verdict?: GraphNodeVerdict;
+}
+
+export type GraphEdgeVerdict =
+  (typeof GraphEdgeVerdict)[keyof typeof GraphEdgeVerdict];
+
+export const GraphEdgeVerdict = {
+  VERIFIED: "VERIFIED",
+  DISPUTED: "DISPUTED",
+  UNVERIFIED: "UNVERIFIED",
+  HALLUCINATED: "HALLUCINATED",
+} as const;
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  verdict?: GraphEdgeVerdict;
+}
+
+export interface KnowledgeGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface PipelineLog {
+  timestamp: string;
+  stage: string;
+  message: string;
+}
+
+export type FactCheckResultSourceType =
+  (typeof FactCheckResultSourceType)[keyof typeof FactCheckResultSourceType];
+
+export const FactCheckResultSourceType = {
+  text: "text",
+  pdf: "pdf",
+} as const;
+
+export type FactCheckResultOverallVerdict =
+  (typeof FactCheckResultOverallVerdict)[keyof typeof FactCheckResultOverallVerdict];
+
+export const FactCheckResultOverallVerdict = {
+  VERIFIED: "VERIFIED",
+  DISPUTED: "DISPUTED",
+  UNVERIFIED: "UNVERIFIED",
+  HALLUCINATED: "HALLUCINATED",
+} as const;
+
+export interface FactCheckResult {
+  id: string;
+  sourceType: FactCheckResultSourceType;
+  sourceLabel: string;
+  inputText: string;
+  overallVerdict: FactCheckResultOverallVerdict;
+  hallucinationScore: number;
+  claims: Claim[];
+  graph: KnowledgeGraph;
+  logs: PipelineLog[];
+  createdAt: string;
+}
+
+export type FactCheckSummarySourceType =
+  (typeof FactCheckSummarySourceType)[keyof typeof FactCheckSummarySourceType];
+
+export const FactCheckSummarySourceType = {
+  text: "text",
+  pdf: "pdf",
+} as const;
+
+export type FactCheckSummaryOverallVerdict =
+  (typeof FactCheckSummaryOverallVerdict)[keyof typeof FactCheckSummaryOverallVerdict];
+
+export const FactCheckSummaryOverallVerdict = {
+  VERIFIED: "VERIFIED",
+  DISPUTED: "DISPUTED",
+  UNVERIFIED: "UNVERIFIED",
+  HALLUCINATED: "HALLUCINATED",
+} as const;
+
+export interface FactCheckSummary {
+  id: string;
+  sourceType: FactCheckSummarySourceType;
+  sourceLabel: string;
+  snippet: string;
+  overallVerdict: FactCheckSummaryOverallVerdict;
+  hallucinationScore: number;
+  claimCount: number;
+  createdAt: string;
+}
+
+export interface VerdictCount {
+  verdict: string;
+  count: number;
+}
+
+export interface FactCheckStats {
+  totalRuns: number;
+  totalClaims: number;
+  averageHallucinationScore: number;
+  verdictBreakdown: VerdictCount[];
+  recent: FactCheckSummary[];
+}

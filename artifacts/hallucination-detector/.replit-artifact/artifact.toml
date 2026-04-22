@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "FactCheck OS"
+version = "1.0.0"
+id = "artifacts/hallucination-detector"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19090
+
+[services.development]
+run = "pnpm --filter @workspace/hallucination-detector run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/hallucination-detector", "run", "build" ]
+publicDir = "artifacts/hallucination-detector/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19090"
+BASE_PATH = "/"
