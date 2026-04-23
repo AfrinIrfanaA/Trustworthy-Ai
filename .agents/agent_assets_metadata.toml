@@ -54,3 +54,9 @@ id = "XCR4kD8UFQTSfxegV5_ee"
 uri = "file://sample_papers/Trustworthy_AI_Project_Report.pdf"
 type = "pdf"
 title = "Trustworthy AI Verification System — Project Report"
+
+[[outputs]]
+id = "-eQfpxDTZozVImFaaMVRI"
+uri = "file://sample_papers/Trustworthy_AI_Final_Report.pdf"
+type = "pdf"
+title = "Trustworthy AI Verification System — Final Project Report (111 pages)"
