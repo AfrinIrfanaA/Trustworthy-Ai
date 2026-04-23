@@ -48,3 +48,9 @@ id = "qXRKvmJM_9iVK4PZ4wUFm"
 uri = "file://sample_papers/08_unverified_obscure_claims.pdf"
 type = "pdf"
 title = "UNVERIFIED — Obscure Assertions With No Public Evidence"
+
+[[outputs]]
+id = "XCR4kD8UFQTSfxegV5_ee"
+uri = "file://sample_papers/Trustworthy_AI_Project_Report.pdf"
+type = "pdf"
+title = "Trustworthy AI Verification System — Project Report"
