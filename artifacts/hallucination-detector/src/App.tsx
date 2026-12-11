@@ -1,5 +1,6 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { setBaseUrl } from "@workspace/api-client-react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/Layout";
@@ -10,6 +11,8 @@ import History from "@/pages/History";
 import ResultDetail from "@/pages/ResultDetail";
 import KnowledgeGraph from "@/pages/KnowledgeGraph";
 import Stats from "@/pages/Stats";
+
+setBaseUrl(import.meta.env.VITE_API_URL || null);
 
 const queryClient = new QueryClient({
   defaultOptions: {
